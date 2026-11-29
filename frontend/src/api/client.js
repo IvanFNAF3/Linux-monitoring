@@ -11,6 +11,7 @@ client.interceptors.request.use((config) => {
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
+  //LO
 });
 
 client.interceptors.response.use(
