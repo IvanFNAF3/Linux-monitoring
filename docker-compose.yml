@@ -7,15 +7,29 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-monitoring}
       POSTGRES_DB: ${POSTGRES_DB:-monitoring}
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-monitoring} -d ${POSTGRES_DB:-monitoring}"]
       interval: 5s
       timeout: 5s
       retries: 10
+
+  liquibase:
+    image: liquibase/liquibase:4.29.2
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./db/changelog:/liquibase/changelog:ro
+    command:
+      - --url=jdbc:postgresql://postgres:5432/${POSTGRES_DB:-monitoring}
+      - --username=${POSTGRES_USER:-monitoring}
+      - --password=${POSTGRES_PASSWORD:-monitoring}
+      - --search-path=/liquibase/changelog
+      - --changelog-file=db.changelog-master.yaml
+      - update
 
   backend:
     build:
@@ -30,6 +44,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      liquibase:
+        condition: service_completed_successfully
 
   orchestrator:
     build:
@@ -62,6 +78,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      liquibase:
+        condition: service_completed_successfully
       backend:
         condition: service_started
 
