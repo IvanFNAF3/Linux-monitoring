@@ -17,6 +17,14 @@ services:
       timeout: 5s
       retries: 10
 
+  agent:
+    build:
+      context: ./agents/agent
+    restart: unless-stopped
+    network_mode: host
+    ports:
+      - "8889:8889"
+
   backend:
     build:
       context: ./backend
@@ -40,10 +48,15 @@ services:
     environment:
       BACKEND_URL: ${BACKEND_URL:-http://backend:8000}
       AGENT_API_KEY: ${AGENT_API_KEY:-change-me-agent-key}
+      AGENT_HOST: ${AGENT_HOST:-host.docker.internal}
+      AGENT_PORT: ${AGENT_PORT:-8889}
     ports:
       - "${ORCHESTRATOR_PORT:-8100}:8100"
     depends_on:
       - backend
+      - agent
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
   bff:
     build:
