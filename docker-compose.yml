@@ -16,20 +16,13 @@ services:
       timeout: 5s
       retries: 10
 
-  liquibase:
-    image: liquibase/liquibase:4.29.2
-    depends_on:
-      postgres:
-        condition: service_healthy
-    volumes:
-      - ./db/changelog:/liquibase/changelog:ro
-    command:
-      - --url=jdbc:postgresql://postgres:5432/${POSTGRES_DB:-monitoring}
-      - --username=${POSTGRES_USER:-monitoring}
-      - --password=${POSTGRES_PASSWORD:-monitoring}
-      - --search-path=/liquibase/changelog
-      - --changelog-file=db.changelog-master.yaml
-      - update
+  agent:
+    build:
+      context: ./agents/agent
+    restart: unless-stopped
+    network_mode: host
+    ports:
+      - "8889:8889"
 
   backend:
     build:
@@ -56,10 +49,15 @@ services:
     environment:
       BACKEND_URL: ${BACKEND_URL:-http://backend:8000}
       AGENT_API_KEY: ${AGENT_API_KEY:-change-me-agent-key}
+      AGENT_HOST: ${AGENT_HOST:-host.docker.internal}
+      AGENT_PORT: ${AGENT_PORT:-8889}
     ports:
       - "${ORCHESTRATOR_PORT:-8100}:8100"
     depends_on:
       - backend
+      - agent
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
   bff:
     build:

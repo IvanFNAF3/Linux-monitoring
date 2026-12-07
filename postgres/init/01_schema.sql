@@ -1,4 +1,3 @@
--- Начальная схема БД. Выполняется автоматически при первом старте Postgres.
 CREATE TABLE IF NOT EXISTS machines (
     id BIGSERIAL PRIMARY KEY,
     name VARCHAR(255) NOT NULL UNIQUE,
