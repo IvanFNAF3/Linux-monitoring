@@ -5,7 +5,6 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import router
 from app.core.config import settings
-from app.db.session import Base, engine
 
 # Импорт нужен, чтобы SQLAlchemy зарегистрировал модели в metadata.
 from app import models  # noqa: F401
@@ -13,7 +12,6 @@ from app import models  # noqa: F401
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    Base.metadata.create_all(bind=engine)
     yield
 
 

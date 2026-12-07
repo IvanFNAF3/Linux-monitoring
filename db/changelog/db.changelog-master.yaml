@@ -1,0 +1,13 @@
+databaseChangeLog:
+  - include:
+      file: changes/001-create-machines.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/002-create-metrics.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/003-create-users.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/004-index-metrics.sql
+      relativeToChangelogFile: true
