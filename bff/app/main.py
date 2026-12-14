@@ -9,6 +9,10 @@ from app.core.config import settings
 from app.repositories import users as users_repo
 from app.services.auth_service import get_password_hash
 
+tags_metadata = [
+    {"name": "dashboard", "description": "Агрегированные данные для дашборда."},
+    {"name": "system",    "description": "Служебные эндпоинты (health-check и т.п.)."},
+]
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -20,11 +24,12 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(
-    title=settings.app_name,
+    title="Linux Monitoring – BFF API",
+    description="Backend-for-Frontend: агрегирует данные из backend-сервиса "
+                "и отдаёт их дашборду.",
     version="0.1.0",
+    openapi_tags=tags_metadata,
     lifespan=lifespan,
-    docs_url="/docs",
-    redoc_url="/redoc",
 )
 
 app.add_middleware(

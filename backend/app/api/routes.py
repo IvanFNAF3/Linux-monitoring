@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -11,11 +11,27 @@ from app.schemas.metric import MachineOut, MetricIn, MetricOut
 router = APIRouter(prefix="/api/v1")
 
 
+# ---------------------------------------------------------------------------
+# POST /api/v1/metrics — приём метрики от агента
+# ---------------------------------------------------------------------------
 @router.post(
     "/metrics",
     response_model=MetricOut,
     status_code=status.HTTP_201_CREATED,
     tags=["metrics"],
+    summary="Сохранить метрику",
+    description=(
+        "Принимает метрику от агента мониторинга и сохраняет её в БД. "
+        "Если машина с указанным `machine_name` ещё не зарегистрирована — "
+        "она создаётся автоматически. Поля `hostname` и `os_info` "
+        "обновляются, если переданы."
+    ),
+    responses={
+        status.HTTP_201_CREATED: {"description": "Метрика сохранена"},
+        status.HTTP_422_UNPROCESSABLE_ENTITY: {
+            "description": "Ошибка валидации входных данных"
+        },
+    },
 )
 def ingest_metric(payload: MetricIn, db: Session = Depends(get_db)) -> Metric:
     machine = db.scalar(select(Machine).where(Machine.name == payload.machine_name))
@@ -48,30 +64,72 @@ def ingest_metric(payload: MetricIn, db: Session = Depends(get_db)) -> Metric:
     return metric
 
 
-@router.get("/machines", response_model=list[MachineOut], tags=["machines"])
+# ---------------------------------------------------------------------------
+# GET /api/v1/machines — список всех машин
+# ---------------------------------------------------------------------------
+@router.get(
+    "/machines",
+    response_model=list[MachineOut],
+    tags=["machines"],
+    summary="Список машин",
+    description="Возвращает все зарегистрированные машины, "
+                "отсортированные по имени.",
+    responses={
+        status.HTTP_200_OK: {"description": "Список машин"},
+    },
+)
 def list_machines(db: Session = Depends(get_db)) -> list[Machine]:
     return list(db.scalars(select(Machine).order_by(Machine.name)))
 
 
+# ---------------------------------------------------------------------------
+# GET /api/v1/machines/{machine_id} — одна машина
+# ---------------------------------------------------------------------------
 @router.get(
     "/machines/{machine_id}",
     response_model=MachineOut,
     tags=["machines"],
+    summary="Получить машину по ID",
+    description="Возвращает одну машину по её идентификатору. "
+                "Если машина не найдена — 404.",
+    responses={
+        status.HTTP_200_OK: {"description": "Машина найдена"},
+        status.HTTP_404_NOT_FOUND: {"description": "Machine not found"},
+    },
 )
-def get_machine(machine_id: int, db: Session = Depends(get_db)) -> Machine:
+def get_machine(
+    machine_id: int = Path(..., ge=1, description="ID машины"),
+    db: Session = Depends(get_db),
+) -> Machine:
     machine = db.get(Machine, machine_id)
     if machine is None:
         raise HTTPException(status_code=404, detail="Machine not found")
     return machine
 
 
+# ---------------------------------------------------------------------------
+# GET /api/v1/machines/{machine_id}/latest — последняя метрика
+# ---------------------------------------------------------------------------
 @router.get(
     "/machines/{machine_id}/latest",
     response_model=MetricOut | None,
     tags=["metrics"],
+    summary="Последняя метрика машины",
+    description=(
+        "Возвращает самую свежую метрику для указанной машины "
+        "(сортировка по `created_at` по убыванию). Если машина не найдена — 404. "
+        "Если машина есть, но метрик ещё нет — возвращается `null`."
+    ),
+    responses={
+        status.HTTP_200_OK: {
+            "description": "Последняя метрика или null",
+        },
+        status.HTTP_404_NOT_FOUND: {"description": "Machine not found"},
+    },
 )
 def get_latest_metric(
-    machine_id: int, db: Session = Depends(get_db)
+    machine_id: int = Path(..., ge=1, description="ID машины"),
+    db: Session = Depends(get_db),
 ) -> Metric | None:
     machine = db.get(Machine, machine_id)
     if machine is None:
@@ -85,14 +143,35 @@ def get_latest_metric(
     )
 
 
+# ---------------------------------------------------------------------------
+# GET /api/v1/machines/{machine_id}/metrics — история метрик
+# ---------------------------------------------------------------------------
 @router.get(
     "/machines/{machine_id}/metrics",
     response_model=list[MetricOut],
     tags=["metrics"],
+    summary="История метрик машины",
+    description=(
+        "Возвращает последние `limit` метрик машины "
+        "(сортировка по `created_at` по убыванию). "
+        "Если машина не найдена — 404."
+    ),
+    responses={
+        status.HTTP_200_OK: {"description": "Список метрик"},
+        status.HTTP_404_NOT_FOUND: {"description": "Machine not found"},
+        status.HTTP_422_UNPROCESSABLE_ENTITY: {
+            "description": "Некорректный параметр limit"
+        },
+    },
 )
 def get_metric_history(
-    machine_id: int,
-    limit: int = Query(default=100, ge=1, le=1000),
+    machine_id: int = Path(..., ge=1, description="ID машины"),
+    limit: int = Query(
+        default=100,
+        ge=1,
+        le=1000,
+        description="Сколько последних записей вернуть (1–1000)",
+    ),
     db: Session = Depends(get_db),
 ) -> list[Metric]:
     machine = db.get(Machine, machine_id)
