@@ -26,7 +26,13 @@ async def lifespan(_: FastAPI):
     await manager.close()
 
 
-app = FastAPI(title="Linux Monitoring Orchestrator", version="0.1.0", lifespan=lifespan)
+app = FastAPI(
+    title="Linux Monitoring Orchestrator",
+    version="0.1.0", 
+    lifespan=lifespan,
+    docs_url="/docs",
+    redoc_url="/redoc",
+)
 
 app.add_middleware(
     CORSMiddleware,

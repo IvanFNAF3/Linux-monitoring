@@ -9,6 +9,16 @@ from app.core.config import settings
 # Импорт нужен, чтобы SQLAlchemy зарегистрировал модели в metadata.
 from app import models  # noqa: F401
 
+tags_metadata = [
+    {
+        "name": "metrics",
+        "description": "Операции с метриками: сохранение и получение истории.",
+    },
+    {
+        "name": "machines",
+        "description": "Управление списком машин и доступ к последним метрикам.",
+    },
+]
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -16,9 +26,12 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(
-    title=settings.app_name,
+    title="Linux Monitoring – Backend API",
+    description="Сервис хранения и выдачи метрик мониторинга Linux-серверов.",
     version="0.1.0",
-    lifespan=lifespan,
+    openapi_tags=tags_metadata,
+    docs_url="/docs",
+    redoc_url="/redoc",
 )
 
 app.add_middleware(
