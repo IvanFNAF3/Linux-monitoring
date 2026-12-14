@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import client from "../api/client";
 import Chart from "../components/Chart";
 import GaugeBar from "../components/GaugeBar";
+import InstallAgentCommand from "../components/InstallAgentCommand";
 
 function formatLastSeen(value) {
   if (!value) return "нет данных";
@@ -131,6 +132,8 @@ export default function Dashboard({ onLogout }) {
         <SummaryTile label="Средний RAM" value={formatPercent(summary.avg_ram)} />
         <SummaryTile label="Средний DISK" value={formatPercent(summary.avg_disk)} />
       </section>
+
+      <InstallAgentCommand />
 
       {dashboard.machines.length === 0 ? (
         <section style={emptyStyle}>
