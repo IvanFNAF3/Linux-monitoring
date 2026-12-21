@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.models import Machine, Metric
-from app.schemas.metric import MachineOut, MetricIn, MetricOut
+from app.schemas.metric import MachineIn, MachineOut, MetricIn, MetricOut
 
 router = APIRouter(prefix="/api/v1")
 
@@ -53,6 +53,50 @@ def list_machines(db: Session = Depends(get_db)) -> list[Machine]:
     return list(db.scalars(select(Machine).order_by(Machine.name)))
 
 
+# ---------------------------------------------------------------------------
+# POST /api/v1/machines — зарегистрировать машину вручную
+# ---------------------------------------------------------------------------
+@router.post(
+    "/machines",
+    response_model=MachineOut,
+    status_code=status.HTTP_201_CREATED,
+    tags=["machines"],
+    summary="Зарегистрировать машину",
+    description=(
+        "Создаёт машину с указанным именем, если она ещё не существует. "
+        "Если машина с таким именем уже есть — возвращает существующую запись. "
+        "Поля `hostname` и `os_info` обновляются, если переданы."
+    ),
+    responses={
+        status.HTTP_201_CREATED: {"description": "Машина зарегистрирована"},
+        status.HTTP_422_UNPROCESSABLE_ENTITY: {
+            "description": "Ошибка валидации входных данных"
+        },
+    },
+)
+def create_machine(payload: MachineIn, db: Session = Depends(get_db)) -> Machine:
+    machine = db.scalar(select(Machine).where(Machine.name == payload.name))
+    if machine is None:
+        machine = Machine(
+            name=payload.name,
+            hostname=payload.hostname,
+            os_info=payload.os_info,
+        )
+        db.add(machine)
+        db.flush()
+
+    if payload.hostname is not None:
+        machine.hostname = payload.hostname
+    if payload.os_info is not None:
+        machine.os_info = payload.os_info
+    db.commit()
+    db.refresh(machine)
+    return machine
+
+
+# ---------------------------------------------------------------------------
+# GET /api/v1/machines/{machine_id} — одна машина
+# ---------------------------------------------------------------------------
 @router.get(
     "/machines/{machine_id}",
     response_model=MachineOut,

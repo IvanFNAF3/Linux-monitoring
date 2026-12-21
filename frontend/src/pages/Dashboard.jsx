@@ -40,13 +40,21 @@ export default function Dashboard({ onLogout }) {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [newMachineName, setNewMachineName] = useState("");
+  const [addMachineError, setAddMachineError] = useState("");
+  const [addMachineLoading, setAddMachineLoading] = useState(false);
 
   const loadDashboard = useCallback(async () => {
     try {
       const { data } = await client.get("/api/dashboard/summary");
       setDashboard(data);
       setError("");
-      setSelectedId((current) => current ?? data.machines[0]?.id ?? null);
+      const onlineIds = data.machines.map((m) => m.id);
+      setSelectedId((current) =>
+        current != null && onlineIds.includes(current)
+          ? current
+          : onlineIds[0] ?? null
+      );
     } catch (requestError) {
       if (requestError.response?.status !== 401) {
         setError(
@@ -57,6 +65,26 @@ export default function Dashboard({ onLogout }) {
       setLoading(false);
     }
   }, []);
+
+  const handleAddMachine = async (event) => {
+    event.preventDefault();
+    const name = newMachineName.trim();
+    if (!name) return;
+    setAddMachineError("");
+    setAddMachineLoading(true);
+    try {
+      await client.post("/api/dashboard/machines", { name });
+      setNewMachineName("");
+      await loadDashboard();
+    } catch (requestError) {
+      setAddMachineError(
+        requestError.response?.data?.detail ||
+          "Не удалось добавить машину. Попробуйте ещё раз."
+      );
+    } finally {
+      setAddMachineLoading(false);
+    }
+  };
 
   useEffect(() => {
     loadDashboard();
@@ -135,78 +163,99 @@ export default function Dashboard({ onLogout }) {
 
       <InstallAgentCommand />
 
+      <section style={addMachineSectionStyle}>
+        <form onSubmit={handleAddMachine} style={addMachineFormStyle}>
+          <label style={addMachineLabelStyle}>Добавить машину</label>
+          <input
+            type="text"
+            style={addMachineInputStyle}
+            placeholder="Имя машины (например, web-01)"
+            value={newMachineName}
+            onChange={(event) => setNewMachineName(event.target.value)}
+            disabled={addMachineLoading}
+          />
+          <button
+            type="submit"
+            style={addMachineButtonStyle}
+            disabled={addMachineLoading || !newMachineName.trim()}
+          >
+            {addMachineLoading ? "Добавляется…" : "Добавить"}
+          </button>
+          {addMachineError && (
+            <span style={addMachineErrorStyle}>{addMachineError}</span>
+          )}
+        </form>
+      </section>
+
       {dashboard.machines.length === 0 ? (
         <section style={emptyStyle}>
           <h2 style={{ marginTop: 0 }}>Пока нет подключённых машин</h2>
           <p style={{ color: "#94a3b8", marginBottom: 0 }}>
-            Установите агент на сервер с помощью `agents/install_agent.sh`, и
-            метрики появятся здесь.
+            Добавьте машину выше или установите агент на сервер с помощью
+            `agents/install_agent.sh`, и метрики появятся здесь.
           </p>
         </section>
       ) : (
-        <section style={machinesGridStyle}>
-          {dashboard.machines.map((machine) => {
-            const isSelected = machine.id === selectedId;
-            const isOnline = machine.status === "online";
-
-            return (
-              <button
-                key={machine.id}
-                type="button"
-                onClick={() => setSelectedId(machine.id)}
-                style={{
-                  ...machineCardStyle,
-                  border: isSelected
-                    ? "1px solid rgba(56, 189, 248, 0.8)"
-                    : "1px solid #1e293b",
-                  background: isSelected
-                    ? "rgba(14, 165, 233, 0.09)"
-                    : "rgba(15, 23, 42, 0.78)",
-                }}
-              >
-                <div style={machineHeaderStyle}>
-                  <div style={{ minWidth: 0 }}>
-                    <h2 style={machineNameStyle} title={machine.name}>
-                      {machine.name}
-                    </h2>
-                    <div style={machineMetaStyle}>
-                      {machine.hostname || "hostname неизвестен"}
-                      {machine.os_info ? ` · ${machine.os_info}` : ""}
-                    </div>
-                  </div>
-                  <span
-                    style={{
-                      ...statusStyle,
-                      color: isOnline ? "#86efac" : "#cbd5e1",
-                      background: isOnline
-                        ? "rgba(34, 197, 94, 0.12)"
-                        : "rgba(100, 116, 139, 0.16)",
-                    }}
-                  >
-                    <span
-                      style={{
-                        ...statusDotStyle,
-                        background: isOnline ? "#22c55e" : "#64748b",
-                      }}
-                    />
-                    {isOnline ? "online" : "offline"}
-                  </span>
-                </div>
-
-                <div style={gaugesStyle}>
-                  <GaugeBar value={machine.cpu_percent} label="CPU" size={104} />
-                  <GaugeBar value={machine.ram_percent} label="RAM" size={104} />
-                  <GaugeBar value={machine.disk_percent} label="DISK" size={104} />
-                </div>
-
-                <div style={lastSeenStyle}>
-                  Последняя метрика: {formatLastSeen(machine.last_seen_at)}
-                </div>
-              </button>
-            );
-          })}
+        <section style={machineSelectorSectionStyle}>
+          <label style={machineSelectorLabelStyle}>Выберите машину</label>
+          <select
+            style={machineSelectorStyle}
+            value={selectedId ?? ""}
+            onChange={(event) => setSelectedId(Number(event.target.value))}
+            disabled={loading}
+          >
+            {dashboard.machines.map((machine) => (
+              <option key={machine.id} value={machine.id}>
+                {machine.name}
+              </option>
+            ))}
+          </select>
+          <span style={machineSelectorOnlineStyle}>
+            {selected ? (selected.status === "online" ? "● online" : "○ offline") : ""}
+          </span>
         </section>
       )}
+
+      {selected ? (
+        <section style={selectedMachineSectionStyle}>
+          <div style={selectedMachineHeaderStyle}>
+            <div>
+              <h2 style={{ margin: 0, fontSize: 24 }}>{selected.name}</h2>
+              <div style={selectedMachineMetaStyle}>
+                {selected.hostname || "hostname неизвестен"}
+                {selected.os_info ? ` · ${selected.os_info}` : ""}
+              </div>
+            </div>
+            <span
+              style={{
+                ...statusStyle,
+                color: selected.status === "online" ? "#86efac" : "#cbd5e1",
+                background: selected.status === "online"
+                  ? "rgba(34, 197, 94, 0.12)"
+                  : "rgba(100, 116, 139, 0.16)",
+              }}
+            >
+              <span
+                style={{
+                  ...statusDotStyle,
+                  background: selected.status === "online" ? "#22c55e" : "#64748b",
+                }}
+              />
+              {selected.status === "online" ? "online" : "offline"}
+            </span>
+          </div>
+
+          <div style={gaugesStyle}>
+            <GaugeBar value={selected.cpu_percent} label="CPU" size={104} />
+            <GaugeBar value={selected.ram_percent} label="RAM" size={104} />
+            <GaugeBar value={selected.disk_percent} label="DISK" size={104} />
+          </div>
+
+          <div style={lastSeenStyle}>
+            Последняя метрика: {formatLastSeen(selected.last_seen_at)}
+          </div>
+        </section>
+      ) : null}
 
       <section style={historyPanelStyle}>
         <div style={historyHeaderStyle}>
@@ -394,4 +443,108 @@ const emptyStyle = {
   background: "rgba(15, 23, 42, 0.5)",
   textAlign: "center",
   marginBottom: 24,
+};
+
+const addMachineSectionStyle = {
+  marginBottom: 24,
+};
+
+const addMachineFormStyle = {
+  display: "flex",
+  flexDirection: "column",
+  gap: 10,
+  maxWidth: 420,
+};
+
+const addMachineLabelStyle = {
+  color: "#94a3b8",
+  fontSize: 13,
+  textTransform: "uppercase",
+  letterSpacing: "0.08em",
+  margin: 0,
+};
+
+const addMachineInputStyle = {
+  padding: "10px 12px",
+  borderRadius: 10,
+  border: "1px solid #334155",
+  background: "rgba(15, 23, 42, 0.6)",
+  color: "#e2e8f0",
+  fontSize: 14,
+  outline: "none",
+};
+
+const addMachineButtonStyle = {
+  padding: "10px 16px",
+  borderRadius: 10,
+  border: "none",
+  background: "#38bdf8",
+  color: "#0f172a",
+  fontWeight: 700,
+  fontSize: 14,
+  cursor: "pointer",
+  opacity: 0.7,
+};
+
+const addMachineErrorStyle = {
+  color: "#fca5a5",
+  fontSize: 13,
+  marginTop: 4,
+};
+
+const machineSelectorSectionStyle = {
+  display: "flex",
+  alignItems: "center",
+  gap: 16,
+  marginBottom: 24,
+};
+
+const machineSelectorLabelStyle = {
+  color: "#94a3b8",
+  fontSize: 13,
+  textTransform: "uppercase",
+  letterSpacing: "0.08em",
+  margin: 0,
+  flexShrink: 0,
+};
+
+const machineSelectorStyle = {
+  flex: 1,
+  padding: "10px 12px",
+  borderRadius: 10,
+  border: "1px solid #334155",
+  background: "rgba(15, 23, 42, 0.6)",
+  color: "#e2e8f0",
+  fontSize: 16,
+  outline: "none",
+  cursor: "pointer",
+  minWidth: 260,
+};
+
+const machineSelectorOnlineStyle = {
+  color: "#94a3b8",
+  fontSize: 13,
+  marginLeft: 8,
+  whiteSpace: "nowrap",
+};
+
+const selectedMachineSectionStyle = {
+  marginBottom: 24,
+};
+
+const selectedMachineHeaderStyle = {
+  display: "flex",
+  alignItems: "flex-start",
+  justifyContent: "space-between",
+  gap: 12,
+  marginBottom: 18,
+};
+
+const selectedMachineMetaStyle = {
+  marginTop: 6,
+  color: "#94a3b8",
+  fontSize: 13,
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
 };

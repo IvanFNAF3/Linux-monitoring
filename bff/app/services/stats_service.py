@@ -65,15 +65,18 @@ async def get_dashboard() -> dict:
             }
         )
 
+    # Машины, у которых агент отключён (offline), не показываются на дашборде.
+    online_items = [item for item in items if item["status"] == "online"]
+
     return {
         "summary": {
-            "machines": len(items),
-            "online": sum(1 for item in items if item["status"] == "online"),
-            "avg_cpu": _average([item["cpu_percent"] for item in items]),
-            "avg_ram": _average([item["ram_percent"] for item in items]),
-            "avg_disk": _average([item["disk_percent"] for item in items]),
+            "machines": len(online_items),
+            "online": len(online_items),
+            "avg_cpu": _average([item["cpu_percent"] for item in online_items]),
+            "avg_ram": _average([item["ram_percent"] for item in online_items]),
+            "avg_disk": _average([item["disk_percent"] for item in online_items]),
         },
-        "machines": items,
+        "machines": online_items,
     }
 
 
@@ -87,3 +90,17 @@ async def get_history(machine_id: int, limit: int = 100) -> list[dict]:
 
     # Backend отдаёт историю от новых к старым, для графика нужен прямой порядок.
     return list(reversed(metrics))
+
+
+async def create_machine(
+    name: str, hostname: str | None = None, os_info: str | None = None
+) -> dict:
+    async with httpx.AsyncClient(
+        base_url=settings.backend_url.rstrip("/"), timeout=10.0
+    ) as client:
+        response = await client.post(
+            "/api/v1/machines",
+            json={"name": name, "hostname": hostname, "os_info": os_info},
+        )
+        response.raise_for_status()
+        return response.json()
