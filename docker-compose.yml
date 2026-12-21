@@ -7,15 +7,22 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-monitoring}
       POSTGRES_DB: ${POSTGRES_DB:-monitoring}
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-monitoring} -d ${POSTGRES_DB:-monitoring}"]
       interval: 5s
       timeout: 5s
       retries: 10
+
+  agent:
+    build:
+      context: ./agents/agent
+    restart: unless-stopped
+    network_mode: host
+    ports:
+      - "8889:8889"
 
   backend:
     build:
@@ -30,6 +37,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      liquibase:
+        condition: service_completed_successfully
 
   orchestrator:
     build:
@@ -40,10 +49,15 @@ services:
     environment:
       BACKEND_URL: ${BACKEND_URL:-http://backend:8000}
       AGENT_API_KEY: ${AGENT_API_KEY:-change-me-agent-key}
+      AGENT_HOST: ${AGENT_HOST:-host.docker.internal}
+      AGENT_PORT: ${AGENT_PORT:-8889}
     ports:
       - "${ORCHESTRATOR_PORT:-8100}:8100"
     depends_on:
       - backend
+      - agent
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
   bff:
     build:
@@ -56,11 +70,14 @@ services:
       JWT_SECRET: ${JWT_SECRET:-change-me-jwt-secret}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
+      DATABASE_DSN: ${DATABASE_DSN:-postgresql://monitoring:monitoring@postgres:5432/monitoring}
     ports:
       - "${BFF_PORT:-8200}:8200"
     depends_on:
       postgres:
         condition: service_healthy
+      liquibase:
+        condition: service_completed_successfully
       backend:
         condition: service_started
 
