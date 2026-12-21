@@ -24,6 +24,12 @@ class MetricOut(BaseModel):
     created_at: datetime
 
 
+class MachineIn(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    hostname: str | None = Field(default=None, max_length=255)
+    os_info: str | None = Field(default=None, max_length=255)
+
+
 class MachineOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
