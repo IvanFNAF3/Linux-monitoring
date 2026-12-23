@@ -1,41 +1,52 @@
 # Linux Monitoring
 
-Платформа мониторинга Linux-серверов: bash-агенты собирают CPU/RAM/DISK, backend хранит метрики в PostgreSQL, BFF отдаёт агрегаты и выполняет авторизацию, frontend показывает круговые индикаторы и графики истории.
+**Linux Monitoring** — это платформа для мониторинга Linux-серверов, построенная на микросервисной архитектуре. Лёгкие bash-агенты, устанавливаемые на целевые машины (Ubuntu 24.04), собирают метрики CPU, RAM и DISK и отправляют их через orchestrator в backend, который сохраняет историю в PostgreSQL. BFF-слой отвечает за JWT-авторизацию и агрегацию данных для дашборда, а frontend (React + Vite) отображает круговые индикаторы и графики истории
 
-## Архитектура
+Проект полностью контейнеризирован: все сервисы (PostgreSQL, backend, orchestrator, BFF, frontend, агент) запускаются через docker compose, что упрощает развёртывание как для разработки, так и для небольших production-инсталляций.
 
-```text
-agents (bash) --> orchestrator --> backend --> PostgreSQL
-                                      ^
-                                      |
-frontend <------ bff (JWT) -----------+
-```
+## Конвейер работы приложения
 
-- **agents** — лёгкие bash-агенты для Ubuntu 24.04. Собирают CPU/RAM/DISK и отправляют метрики в orchestrator.
-- **orchestrator** — регистрация агентов, heartbeat и приём метрик с последующей передачей в backend.
-- **backend** — REST API, SQLAlchemy-модели и хранение истории метрик.
-- **bff** — JWT-авторизация и агрегация данных для дашборда.
-- **frontend** — React + Vite: круговые gauges и график истории.
-- **postgres** — база данных, схема создаётся при первом запуске.
+- Агент на каждой машине периодически собирает метрики и отправляет их в orchestrator.
+- Orchestrator регистрирует агентов, поддерживает heartbeat и пересылает метрики в backend.
+- Backend сохраняет метрики в PostgreSQL через SQLAlchemy-модели.
+- BFF запрашивает агрегированные данные у backend, проверяет JWT-токен и отдаёт их frontend.
+- Frontend визуализирует текущее состояние и историю метрик.
+
+## Компоненты
+| Компонент | Технология | Назначение |
+| --------- | ---------- | ---------- |
+| **agents** | Bash | Сбор CPU/RAM/DISK на Ubuntu 24.04, отправка в orchestrator |
+| **orchestrator** | Python (FastAPI) | Регистрация агентов, heartbeat, приём и пересылка метрик в backend |
+| **backend** | Python (FastAPI + SQLAlchemy) + PostrgreSQL 16 (alpine) | REST API, хранение истории метрик в PostgreSQL |
+| **bff** | Python (FastAPI) | JWT-авторизация, агрегация данных для дашборда |
+| **frontend** | React + Vite | Круговые gauges, график истории |
 
 ## Быстрый старт
+
+### Предварительные требования
+
+Если у вас не установлен Docker, то следует [установить](https://docs.docker.com/get-docker/) его. Также понадобится Docker Compose (v2).
+
+Также вам понадобятся свободные порты 3000 (frontend), 8000 (backend), 8100 (orchestrator), 8200 (BFF), 5432 (PostgreSQL)
+
+### Запуск через Docker Compose
 
 ```bash
 cp .env.example .env
 docker compose up --build
 ```
 
-После запуска:
+После запуска сервисы доступны по адресам:
 
 | Сервис       | URL                          |
 | ------------ | ---------------------------- |
 | Frontend     | http://localhost:3000        |
-| BFF API      | http://localhost:8200/docs   |
-| Orchestrator | http://localhost:8100/docs   |
-| Backend API  | http://localhost:8000/docs   |
+| BFF API (Swagger)    | http://localhost:8200/docs   |
+| Orchestrator (Swagger) | http://localhost:8100/docs   |
+| Backend API (Swagger)  | http://localhost:8000/docs   |
 | PostgreSQL   | localhost:5432               |
 
-Данные для входа по умолчанию: `admin` / `admin` (меняются в `.env`).
+Учётные данные по умолчанию: admin / admin. Они задаются в .env и могут быть изменены перед первым запуском.
 
 ## Установка агента
 
@@ -76,11 +87,5 @@ journalctl -u linux-monitoring-agent -f
 - `POST /api/auth/login` — получить JWT
 - `GET  /api/dashboard/summary` — сводка по машинам
 - `GET  /api/dashboard/history/{machine_id}?limit=100` — история для графика
-
-## Запуск приложухи через Docker Compose
-
-- `docker compose up --build` - забилдить докер композ
-- http://localhost:3000 - перейти в графическую часть, вылезет форма авторизации. Пока пользователь только 1, логин admin пароль admin. Всё хранится в файлике .env
-
 
 Для локального запуска backend укажите `DATABASE_URL` на доступный PostgreSQL.
